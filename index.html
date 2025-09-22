@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ajdar PDF Konverter</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <!-- PDF yaratish kutubxonalari -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.worker.min.js';
+    </script>
+    <style>
+        :root {
+            --primary-color: #9400d3; /* Binafsha rang */
+            --glow-color: #c36aff;
+            --text-color: #0f0;
+            --bg-color: #000;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden; /* Gorizontal skrollni oldini olish */
+            background-color: var(--bg-color);
+            font-family: 'Orbitron', sans-serif;
+            color: var(--text-color);
+        }
+
+        canvas#matrixCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: -1;
+            display: block;
+        }
+
+        .main-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 20px;
+            box-sizing: border-box;
+            position: relative;
+            z-index: 2;
+        }
+
+        /* Ajdar animatsiyasi */
+        .dragon-container {
+            width: 300px;
+            height: 300px;
+            margin-bottom: 40px;
+            animation: float 6s ease-in-out infinite;
+        }
+
+        #dragon-svg {
+            width: 100%;
+            height: 100%;
+            filter: drop-shadow(0 0 5px var(--glow-color)) drop-shadow(0 0 15px var(--primary-color));
+        }
+
+        #dragon-svg .dragon-path {
+            stroke-width: 3;
+            stroke: var(--primary-color);
+            fill: none;
+            stroke-dasharray: 2000;
+            stroke-dashoffset: 2000;
+            animation: draw 8s ease-in-out infinite alternate;
+        }
+
+        @keyframes draw {
+            from {
+                stroke-dashoffset: 2000;
+            }
+            to {
+                stroke-dashoffset: 0;
+            }
+        }
+
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-20px); }
+            100% { transform: translateY(0px); }
+        }
+
+        /* Konverter paneli */
+        .converter-panel {
+            background: rgba(10, 10, 10, 0.8);
+            border: 1px solid var(--primary-color);
+            border-radius: 15px;
+            padding: 25px;
+            max-width: 600px;
+            width: 100%;
+            box-shadow: 0 0 20px var(--primary-color);
+            backdrop-filter: blur(5px);
+        }
+
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid var(--primary-color);
+            margin-bottom: 20px;
+        }
+
+        .tab-button {
+            background: none;
+            border: none;
+            color: var(--text-color);
+            padding: 10px 20px;
+            cursor: pointer;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1em;
+            opacity: 0.6;
+            transition: opacity 0.3s, background-color 0.3s;
+        }
+
+        .tab-button.active {
+            opacity: 1;
+            background-color: var(--primary-color);
+            color: #fff;
+        }
+
+        .tab-content {
+            display: none;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        h2 {
+            text-align: center;
+            color: var(--primary-color);
+            text-shadow: 0 0 5px var(--glow-color);
+            margin-top: 0;
+        }
+
+        textarea, input[type="file"] {
+            width: 100%;
+            background: #111;
+            border: 1px dashed var(--text-color);
+            color: var(--text-color);
+            padding: 10px;
+            margin-bottom: 15px;
+            border-radius: 5px;
+            box-sizing: border-box;
+            font-family: 'Courier New', Courier, monospace;
+        }
+        
+        input[type="file"]::file-selector-button {
+            background: var(--primary-color);
+            border: none;
+            color: #fff;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background-color: var(--primary-color);
+            border: none;
+            border-radius: 5px;
+            color: #fff;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.1em;
+            cursor: pointer;
+            transition: background-color 0.3s, box-shadow 0.3s;
+            text-transform: uppercase;
+        }
+
+        button:hover {
+            background-color: var(--glow-color);
+            box-shadow: 0 0 15px var(--glow-color);
+        }
+        
+        button:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+        }
+
+        #pdf-output {
+            margin-top: 20px;
+            border: 1px solid var(--text-color);
+            padding: 10px;
+            min-height: 100px;
+            text-align: center;
+        }
+
+        #pdf-output img {
+            max-width: 100%;
+            height: auto;
+        }
+
+        /* Yaratuvchi havolasi */
+        .creator-link {
+            position: fixed;
+            bottom: 15px;
+            right: 15px;
+            z-index: 10;
+        }
+
+        .creator-link a {
+            color: var(--text-color);
+            text-decoration: none;
+            font-size: 0.9em;
+            padding: 8px 12px;
+            background: rgba(10, 10, 10, 0.7);
+            border: 1px solid var(--primary-color);
+            border-radius: 5px;
+            transition: color 0.3s, background-color 0.3s;
+        }
+
+        .creator-link a:hover {
+            color: #fff;
+            background-color: var(--primary-color);
+        }
+    </style>
+</head>
+<body>
+    <canvas id="matrixCanvas"></canvas>
+
+    <div class="main-container">
+        
+        <div class="dragon-container">
+            <!-- Siz yuborgan rasmdagi ajdarga o'xshatilgan SVG animatsiyasi -->
+            <svg id="dragon-svg" viewBox="0 0 200 200">
+                <path class="dragon-path" d="M126.9,81.1c-3.1-2.2-6.5-3.8-10-4.8c-1.2,4-2.8,7.9-5,11.5c-2.2,3.6-4.9,6.9-8.1,9.8c-2-2.8-3.7-5.9-5-9.3
+                c-1.3-3.4-2.2-7-2.7-10.7c-3.9,1.1-7.7,2.8-11.2,5.2c-3.5,2.4-6.6,5.4-9.2,8.9c-2.6,3.5-4.7,7.4-6.1,11.7c-1.4,4.3-2.2,8.9-2.2,13.6
+                c0.5,4.7,1.8,9.2,3.8,13.4s4.8,8.2,7.9,11.8c3.1,3.6,6.7,6.9,10.6,9.8c3.9,2.9,8.2,5.3,12.7,7.2c-2.4-3.4-4.5-7.1-6.1-11
+                c-1.7-3.9-2.8-8-3.5-12.3c0-4.3,0.7-8.5,2-12.4c1.3-3.9,3.3-7.6,5.7-10.9c3.2,3.9,5.7,8.2,7.4,12.7c1.7,4.5,2.5,9.3,2.5,14.2
+                c0,5.2-1,10.2-2.9,14.9c-1.9,4.7-4.6,9-8.1,12.7c-3.5,3.7-7.7,6.9-12.4,9.4c-4.7,2.5-9.8,4.3-15.2,5.2c5.6,0.3,11-0.3,16-2
+                c5-1.7,9.6-4.4,13.7-8c4.1-3.6,7.5-8,10.2-13.1c2.7-5.1,4.5-10.7,5.5-16.7c0.8-5,1-10.1,0.7-15.1c-1.2-4.5-3.1-8.7-5.6-12.6
+                C133,86.6,130,83.5,126.9,81.1z"/>
+            </svg>
+        </div>
+
+        <div class="converter-panel">
+            <div class="tabs">
+                <button class="tab-button active" onclick="openTab(event, 'toPdf')">Matn/Rasm dan PDF ga</button>
+                <button class="tab-button" onclick="openTab(event, 'fromPdf')">PDF dan Rasm ga</button>
+            </div>
+
+            <!-- Matn/Rasm -> PDF bo'limi -->
+            <div id="toPdf" class="tab-content active">
+                <h2>Matn yoki Rasmni PDF ga o'tkazish</h2>
+                <textarea id="text-input" rows="8" placeholder="Shu yerga matn kiriting..."></textarea>
+                <label for="image-input">Yoki rasm tanlang (JPG, PNG):</label>
+                <input type="file" id="image-input" accept="image/jpeg, image/png">
+                <button id="generate-pdf-btn" onclick="generatePDF()">PDF Yaratish va Yuklash</button>
+            </div>
+
+            <!-- PDF -> Rasm bo'limi -->
+            <div id="fromPdf" class="tab-content">
+                <h2>PDF faylni Rasmga aylantirish</h2>
+                <input type="file" id="pdf-input" accept="application/pdf">
+                <div id="pdf-output">Rasmni ko'rish uchun PDF fayl tanlang...</div>
+                <button id="download-image-btn" style="display:none;" onclick="downloadImage()">Rasmni Yuklash</button>
+            </div>
+        </div>
+    </div>
+    
+    <div class="creator-link">
+        <a href="http://t.me/TgMenejer" target="_blank">Sayt yaratuvchisi</a>
+    </div>
+
+    <script>
+        // Matrix yomg'iri animatsiyasi
+        const canvas = document.getElementById('matrixCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+
+        const katakana = 'アァカサタナハマヤャラワガザダバパイィキシチニヒミリヰギジヂビピウゥクスツヌフムユュルグズブヅプエェケセテネヘメレヱゲゼデベペオォコソトノホモヨョロヲゴゾドボポヴッン<>{}[]/+=*';
+        const fontSize = 16;
+        const columns = Math.floor(width / fontSize);
+
+        const drops = Array(columns).fill(1);
+
+        function drawMatrix() {
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.fillStyle = '#0F0';
+            ctx.font = fontSize + 'px monospace';
+
+            for (let i = 0; i < drops.length; i++) {
+                const text = katakana.charAt(Math.floor(Math.random() * katakana.length));
+                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+
+                if (drops[i] * fontSize > height && Math.random() > 0.975) {
+                    drops[i] = 0;
+                }
+                drops[i]++;
+            }
+        }
+        setInterval(drawMatrix, 40);
+        
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            const newColumns = Math.floor(width / fontSize);
+            drops.length = newColumns;
+            drops.fill(1);
+        });
+
+        // Tablar (bo'limlar) o'rtasida o'tish
+        function openTab(evt, tabName) {
+            const tabcontent = document.getElementsByClassName("tab-content");
+            for (let i = 0; i < tabcontent.length; i++) {
+                tabcontent[i].style.display = "none";
+            }
+            const tablinks = document.getElementsByClassName("tab-button");
+            for (let i = 0; i < tablinks.length; i++) {
+                tablinks[i].className = tablinks[i].className.replace(" active", "");
+            }
+            document.getElementById(tabName).style.display = "block";
+            evt.currentTarget.className += " active";
+        }
+
+        // Matn/Rasm -> PDF
+        async function generatePDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            const textInput = document.getElementById('text-input').value;
+            const imageInput = document.getElementById('image-input').files[0];
+            const btn = document.getElementById('generate-pdf-btn');
+            btn.disabled = true;
+            btn.textContent = 'Iltimos kuting...';
+
+            if (imageInput) {
+                const reader = new FileReader();
+                reader.onload = function(event) {
+                    const imgData = event.target.result;
+                    const img = new Image();
+                    img.src = imgData;
+                    img.onload = function() {
+                        const imgWidth = 190;
+                        const pageHeight = 295;
+                        const imgHeight = (img.height * imgWidth) / img.width;
+                        let heightLeft = imgHeight;
+                        let position = 0;
+
+                        doc.addImage(imgData, 'PNG', 10, position, imgWidth, imgHeight);
+                        heightLeft -= pageHeight;
+
+                        while (heightLeft >= 0) {
+                            position = heightLeft - imgHeight;
+                            doc.addPage();
+                            doc.addImage(imgData, 'PNG', 10, position, imgWidth, imgHeight);
+                            heightLeft -= pageHeight;
+                        }
+                        doc.save("rasm.pdf");
+                        btn.disabled = false;
+                        btn.textContent = 'PDF Yaratish va Yuklash';
+                    }
+                };
+                reader.readAsDataURL(imageInput);
+            } else if (textInput) {
+                doc.text(textInput, 10, 10);
+                doc.save("matn.pdf");
+                btn.disabled = false;
+                btn.textContent = 'PDF Yaratish va Yuklash';
+            } else {
+                alert("Iltimos, matn kiriting yoki rasm tanlang.");
+                btn.disabled = false;
+                btn.textContent = 'PDF Yaratish va Yuklash';
+            }
+        }
+
+        // PDF -> Rasm
+        const pdfInput = document.getElementById('pdf-input');
+        const outputDiv = document.getElementById('pdf-output');
+        const downloadBtn = document.getElementById('download-image-btn');
+        let renderedImageURL = null;
+
+        pdfInput.addEventListener('change', async (event) => {
+            const file = event.target.files[0];
+            if (!file || file.type !== 'application/pdf') {
+                outputDiv.innerHTML = "Iltimos, PDF fayl tanlang.";
+                downloadBtn.style.display = 'none';
+                return;
+            }
+
+            outputDiv.innerHTML = "PDF yuklanmoqda va qayta ishlanmoqda...";
+            downloadBtn.style.display = 'none';
+
+            const fileReader = new FileReader();
+            fileReader.onload = async function() {
+                const typedarray = new Uint8Array(this.result);
+                try {
+                    const pdf = await pdfjsLib.getDocument(typedarray).promise;
+                    // Birinchi sahifani rasmga o'tkazamiz
+                    const page = await pdf.getPage(1);
+                    const viewport = page.getViewport({ scale: 1.5 });
+                    const canvas = document.createElement('canvas');
+                    const context = canvas.getContext('2d');
+                    canvas.height = viewport.height;
+                    canvas.width = viewport.width;
+
+                    await page.render({ canvasContext: context, viewport: viewport }).promise;
+
+                    renderedImageURL = canvas.toDataURL('image/png');
+                    outputDiv.innerHTML = `<img src="${renderedImageURL}" alt="PDF sahifasi"/>`;
+                    downloadBtn.style.display = 'block';
+                } catch (error) {
+                    console.error('PDF ni o\'qishda xatolik:', error);
+                    outputDiv.innerHTML = "Xatolik yuz berdi. Fayl shikastlangan bo'lishi mumkin.";
+                }
+            };
+            fileReader.readAsArrayBuffer(file);
+        });
+
+        function downloadImage() {
+            if (renderedImageURL) {
+                const a = document.createElement('a');
+                a.href = renderedImageURL;
+                a.download = 'pdf-sahifasi.png';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+        }
+    </script>
+</body>
+</html>
+
+
